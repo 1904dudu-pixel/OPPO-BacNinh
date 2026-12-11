@@ -2,7 +2,7 @@ name: Quet TikTok PG
 
 on:
   schedule:
-    - cron: '0 23 * * *'   # 23:00 UTC = 6h sang gio Viet Nam, moi ngay
+    - cron: '0 5,11,17,23 * * *'   # 12h, 18h, 00h, 06h VN
   workflow_dispatch:       # bam "Run workflow" de chay tay
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
       - name: Quet TikTok
         env:
           TAI_KHOAN_CSV_URL: ${{ secrets.TAI_KHOAN_CSV_URL }}
+          TAI_KHOAN_CSV: ${{ secrets.TAI_KHOAN_CSV }}
+          ROBOT_APP_URL: ${{ secrets.ROBOT_APP_URL }}
+          ROBOT_SYNC_KEY: ${{ secrets.ROBOT_SYNC_KEY }}
         run: node scripts/quet-tiktok.mjs
       - name: Ghi ket qua vao repo
         run: |
