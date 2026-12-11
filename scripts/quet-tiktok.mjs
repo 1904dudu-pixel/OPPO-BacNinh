@@ -31,6 +31,20 @@ function docCsv(txt) {
   return ds;
 }
 async function layDanhSach() {
+  const app = process.env.ROBOT_APP_URL, key = process.env.ROBOT_SYNC_KEY;
+  if (app || key) {
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(app || '') || !key) throw new Error('Thieu cau hinh dong bo Creator League');
+    const r = await fetch(app, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'robotRoster',key}), redirect:'follow', signal:AbortSignal.timeout(30000) });
+    if (!r.ok) throw new Error('Khong doc duoc danh sach Creator League: '+r.status);
+    const j = await r.json();
+    if (j.schema !== 'creator-roster@1' || !Array.isArray(j.channels) || !j.channels.length) throw new Error('Danh sach Creator League khong hop le hoac chua cap quyen');
+    const ds = new Map();
+    for (const x of j.channels) {
+      if (!/^[a-z0-9_.-]{1,24}$/.test(x.handle || '') || !/^(BN|BG|LS|HY)$/.test(x.group || '') || ds.has(x.handle)) throw new Error('Danh sach kenh co dong khong hop le');
+      ds.set(x.handle, x.group);
+    }
+    return ds;
+  }
   const direct = process.env.TAI_KHOAN_CSV;
   if (direct && direct.trim()) { const parsed = docCsv(direct); if (!parsed.size) throw new Error('Danh sach kenh rong'); return parsed; }
   const url = process.env.TAI_KHOAN_CSV_URL;
@@ -42,7 +56,7 @@ async function layDanhSach() {
 
 // ---- 2. Doc 1 tai khoan bang yt-dlp ----
 let CU = { taiKhoan: {}, video: [], secUid: {} };
-try { CU = { ...CU, ...JSON.parse(fs.readFileSync(OUT, 'utf8')) }; } catch (e) {}
+try { const previous=JSON.parse(fs.readFileSync(OUT, 'utf8')); if(previous.source==='1904dudu-pixel/OPPO-BacNinh' && previous.synthetic===false) CU={...CU,...previous}; } catch (e) {}
 const SEC = { ...(CU.secUid || {}) };
 const loiNgan = e => String(e.stderr || e.message || e).trim().split('\n').pop().slice(0, 160);
 async function layDs(url) {
@@ -91,7 +105,7 @@ await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
     ok++; taiKhoan[h].ok = 1; taiKhoan[h].loi = '';
     for (const e of r.ds) {
       if (!e.id || !e.timestamp) continue;
-      const text = boDau([e.title, e.description].filter(Boolean).join(' ')).replace(/[^a-z0-9#]/g, '');
+      // Exact hashtag check below.
       // Creator League: timestamp and completeness for each real observation.
       const observedAt = new Date().toISOString();
       const complete = !GIA && [e.view_count,e.like_count,e.comment_count,e.repost_count].every(x => x !== null && x !== undefined && x !== '' && Number.isSafeInteger(Number(x)) && Number(x) >= 0);
@@ -105,7 +119,7 @@ if (!GIA && hangDoi.length && ok === 0) { console.error('Khong doc duoc tai khoa
 if (ok < hangDoi.length * 0.5) console.log('::warning::Chi doc duoc ' + ok + '/' + hangDoi.length + ' tai khoan');
 const moc = ngayVN(Date.now() - (CH.giuSoNgay || 62) * 86400e3);
 const conLai = [...video.values()].filter(v => v.d >= moc && taiKhoan[v.h]).sort((a, b) => (a.d < b.d ? 1 : -1));
-const kq = { mau: 'kenh-pg@1', khuVuc: CH.khuVuc, hashtag: CH.hashtag, capNhat: new Date().toISOString(), docDuoc: ok, luotNay: hangDoi.length, taiKhoan, video: conLai, secUid: SEC };
+const kq = { source: '1904dudu-pixel/OPPO-BacNinh', synthetic:GIA, mau: 'kenh-pg@1', khuVuc: CH.khuVuc, hashtag: CH.hashtag, capNhat: new Date().toISOString(), docDuoc: ok, luotNay: hangDoi.length, taiKhoan, video: conLai, secUid: SEC };
 fs.mkdirSync('data', { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(kq));
 console.log('Xong: doc duoc', ok + '/' + hangDoi.length, 'tai khoan ·', conLai.length, 'video trong', CH.giuSoNgay || 62, 'ngay');
