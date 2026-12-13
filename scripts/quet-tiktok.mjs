@@ -85,6 +85,99 @@ function soGia(h) {   // --gia: so ngau nhien co dinh theo ten tai khoan
     return { id: String(7e18 + Math.floor(r() * 1e15)), timestamp: Math.floor(Date.now() / 1000) - i * 86400 * (1 + Math.floor(r() * 2)), view_count: n, like_count: Math.floor(n * r() * .08), comment_count: Math.floor(r() * 6), repost_count: Math.floor(r() * 4), title: r() > .2 ? 'video #' + CH.hashtag : 'video khong tag' }; });
 }
 
+
+// ---- 2b. Doc so follower cong khai (khong dang nhap, khong luu HTML) ----
+function followerCount(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  if (typeof value === 'string' && !/^\d+$/.test(value)) return null;
+  const n=Number(value);
+  return Number.isSafeInteger(n)&&n>=0?n:null;
+}
+function parsePublicFollower(html,handle) {
+  const norm=x=>String(x||'').trim().replace(/^@/,'').toLowerCase();
+  const scripts=String(html||'').matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi);
+  for(const m of scripts) {
+    const id=(m[1].match(/\bid\s*=\s*["']([^"']+)["']/i)||[])[1];
+    if(id!=='__UNIVERSAL_DATA_FOR_REHYDRATION__'&&id!=='SIGI_STATE')continue;
+    let j;try{j=JSON.parse(m[2]);}catch{continue;}
+    if(id==='__UNIVERSAL_DATA_FOR_REHYDRATION__'){
+      const detail=j?.__DEFAULT_SCOPE__?.['webapp.user-detail'], info=detail?.userInfo;
+      if(!info||(detail.statusCode!==undefined&&Number(detail.statusCode)!==0)||norm(info.user?.uniqueId)!==norm(handle)||info.user?.privateAccount===true)continue;
+      const n=followerCount(info.statsV2?.followerCount??info.stats?.followerCount);
+      if(n!==null)return n;
+    }else{
+      const users=j?.UserModule?.users||{}, stats=j?.UserModule?.stats||{};
+      for(const [key,user] of Object.entries(users)){
+        if(norm(user?.uniqueId)!==norm(handle)||user?.privateAccount===true)continue;
+        const s=stats[key]??stats[user.id]??stats[user.uniqueId];
+        const n=followerCount(s?.followerCount);
+        if(n!==null)return n;
+      }
+    }
+  }
+  return null;
+}
+function followerState(previous,now) {
+  const n=followerCount(previous?.followers), at=previous?.followersObservedAt;
+  if(n===null||typeof at!=='string'||!Number.isFinite(Date.parse(at))||Date.parse(at)>Date.parse(now))return {followers:null,followersObservedAt:null,followersCheckedAt:null,followersStatus:'unavailable',followersError:''};
+  return {followers:n,followersObservedAt:at,followersCheckedAt:previous.followersCheckedAt||null,followersStatus:'cached',followersError:''};
+}
+function followerSummary(accounts,startedAt,now) {
+  const groups={},total={channels:0,known:0,updated:0,fresh24h:0,unknown:0,knownTotal:0,fresh24hTotal:0,updatedTotal:0};
+  const add=(a,r)=>{
+    a.channels++;
+    const n=followerCount(r.followers);
+    if(n===null){a.unknown++;return;}
+    a.known++;a.knownTotal+=n;
+    const t=Date.parse(r.followersObservedAt);
+    if(Number.isFinite(t)&&t<=Date.parse(now)&&Date.parse(now)-t<=86400000){a.fresh24h++;a.fresh24hTotal+=n;}
+    if(r.followersStatus==='updated'&&t>=Date.parse(startedAt)){a.updated++;a.updatedTotal+=n;}
+  };
+  for(const r of Object.values(accounts)){
+    const group=String(r.nhom||'Chưa có nhóm');
+    if(!Object.hasOwn(groups,group))Object.defineProperty(groups,group,{value:{channels:0,known:0,updated:0,fresh24h:0,unknown:0,knownTotal:0,fresh24hTotal:0,updatedTotal:0},enumerable:true});
+    add(total,r);add(groups[group],r);
+  }
+  for(const a of [total,...Object.values(groups)]){
+    a.totalFollowers=a.known===a.channels&&a.channels>0?a.knownTotal:null;
+    a.freshTotalFollowers=a.fresh24h===a.channels&&a.channels>0?a.fresh24hTotal:null;
+  }
+  return {asOf:now,...total,groups};
+}
+let followerStop = false;
+async function docFollower(h) {
+  if(!/^[a-z0-9_.-]{1,24}$/.test(h))return {error:'invalid handle'};
+  if(followerStop)return {error:'profile access limited in this run'};
+  try{
+    const r=await fetch('https://www.tiktok.com/@'+encodeURIComponent(h),{
+      headers:{Accept:'text/html,application/xhtml+xml','Accept-Language':'en-US,en;q=0.9'},
+      redirect:'follow',signal:AbortSignal.timeout(15000)
+    });
+    if(r.status===403||r.status===429){followerStop=true;return {error:'HTTP '+r.status};}
+    if(!r.ok)return {error:'HTTP '+r.status};
+    if(!['www.tiktok.com','tiktok.com'].includes(new URL(r.url).hostname))return {error:'unexpected profile redirect'};
+    const n=parsePublicFollower(await r.text(),h);
+    return n===null?{error:'public follower count unavailable'}:{followers:n};
+  }catch{return {error:'profile request failed or timed out'};}
+}
+async function refreshFollower(h,row) {
+  if(GIA)return;
+  const now=new Date().toISOString();
+  // Tai khoan da doc trong 20 gio: dung so lieu da co, khong tang luu luong khong can thiet.
+  if(row.followers!==null&&Date.parse(now)-Date.parse(row.followersObservedAt)<20*3600e3)return;
+  const r=await docFollower(h);
+  row.followersCheckedAt=new Date().toISOString();
+  if(followerCount(r.followers)!==null){
+    row.followers=r.followers;
+    row.followersObservedAt=row.followersCheckedAt;
+    row.followersStatus='updated';
+    row.followersError='';
+  }else{
+    row.followersStatus=row.followers===null?'unavailable':'stale';
+    row.followersError=r.error||'unavailable';
+  }
+}
+
 // ---- 3. Chay ----
 const ds = await layDanhSach();
 const tatCa = [...ds.keys()];
@@ -94,13 +187,16 @@ const hangDoi = tatCa.sort((a, b) => ((tkCu[a] || {}).quet || '') < ((tkCu[b] ||
 console.log('Khu vuc', CH.khuVuc, '| #' + CH.hashtag, '|', tatCa.length, 'tai khoan, luot nay quet', hangDoi.length);
 const video = new Map((CU.video || []).map(v => [v.id, v]));
 const taiKhoan = {};
-tatCa.forEach(h => taiKhoan[h] = { nhom: ds.get(h), quet: (tkCu[h] || {}).quet || '', ok: (tkCu[h] || {}).ok || 0, loi: (tkCu[h] || {}).loi || '' });
+const followerRunStartedAt = new Date().toISOString();
+tatCa.forEach(h => taiKhoan[h] = { nhom: ds.get(h), quet: (tkCu[h] || {}).quet || '', ok: (tkCu[h] || {}).ok || 0, loi: (tkCu[h] || {}).loi || '', ...followerState(GIA?null:tkCu[h],followerRunStartedAt) });
 let ok = 0, i = 0;
 await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
   while (i < hangDoi.length) {
     const h = hangDoi[i++];
     const r = GIA ? { ds: soGia(h) } : await docKenh(h);
     taiKhoan[h].quet = new Date().toISOString();
+    // Follower la du lieu doc lap; ke ca kenh khong co video cung thu doc profile.
+    await refreshFollower(h,taiKhoan[h]);
     if (r.loi) { taiKhoan[h].ok = 0; taiKhoan[h].loi = r.loi; console.log('  loi', h, r.loi); continue; }
     ok++; taiKhoan[h].ok = 1; taiKhoan[h].loi = '';
     for (const e of r.ds) {
@@ -119,7 +215,8 @@ if (!GIA && hangDoi.length && ok === 0) { console.error('Khong doc duoc tai khoa
 if (ok < hangDoi.length * 0.5) console.log('::warning::Chi doc duoc ' + ok + '/' + hangDoi.length + ' tai khoan');
 const moc = ngayVN(Date.now() - (CH.giuSoNgay || 62) * 86400e3);
 const conLai = [...video.values()].filter(v => v.d >= moc && taiKhoan[v.h]).sort((a, b) => (a.d < b.d ? 1 : -1));
-const kq = { source: '1904dudu-pixel/OPPO-BacNinh', synthetic:GIA, mau: 'kenh-pg@1', khuVuc: CH.khuVuc, hashtag: CH.hashtag, capNhat: new Date().toISOString(), docDuoc: ok, luotNay: hangDoi.length, taiKhoan, video: conLai, secUid: SEC };
+const kq = { source: '1904dudu-pixel/OPPO-BacNinh', synthetic:GIA, mau: 'kenh-pg@1', khuVuc: CH.khuVuc, hashtag: CH.hashtag, capNhat: new Date().toISOString(), docDuoc: ok, luotNay: hangDoi.length, taiKhoan, video: conLai, secUid: SEC, followerSummary: followerSummary(taiKhoan,followerRunStartedAt,new Date().toISOString()) };
 fs.mkdirSync('data', { recursive: true });
 fs.writeFileSync(OUT, JSON.stringify(kq));
+console.log('Follower: moi '+kq.followerSummary.updated+'/'+kq.followerSummary.channels+'; co so lieu '+kq.followerSummary.known+'/'+kq.followerSummary.channels+'; tong da biet '+kq.followerSummary.knownTotal);
 console.log('Xong: doc duoc', ok + '/' + hangDoi.length, 'tai khoan ·', conLai.length, 'video trong', CH.giuSoNgay || 62, 'ngay');
