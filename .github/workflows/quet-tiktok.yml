@@ -1,6 +1,11 @@
 name: Quet TikTok PG
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'scripts/quet-tiktok.mjs'
+      - '.github/workflows/quet-tiktok.yml'
   schedule:
     - cron: '0 5,11,17,23 * * *'   # 12h, 18h, 00h, 06h VN
   workflow_dispatch:       # bam "Run workflow" de chay tay
