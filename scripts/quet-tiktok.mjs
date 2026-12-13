@@ -103,7 +103,8 @@ function parsePublicFollower(html,handle) {
     if(id==='__UNIVERSAL_DATA_FOR_REHYDRATION__'){
       const detail=j?.__DEFAULT_SCOPE__?.['webapp.user-detail'], info=detail?.userInfo;
       if(!info||(detail.statusCode!==undefined&&Number(detail.statusCode)!==0)||norm(info.user?.uniqueId)!==norm(handle)||info.user?.privateAccount===true)continue;
-      const n=followerCount(info.statsV2?.followerCount??info.stats?.followerCount);
+      // Prefer the exact numeric count; try the other public stats object if the first is malformed.
+      const n=followerCount(info.statsV2?.followerCount)??followerCount(info.stats?.followerCount);
       if(n!==null)return n;
     }else{
       const users=j?.UserModule?.users||{}, stats=j?.UserModule?.stats||{};
