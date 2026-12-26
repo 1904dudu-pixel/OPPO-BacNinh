@@ -207,7 +207,8 @@ await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
       const observedAt = new Date().toISOString();
       const complete = !GIA && [e.view_count,e.like_count,e.comment_count,e.repost_count].every(x => x !== null && x !== undefined && x !== '' && Number.isSafeInteger(Number(x)) && Number(x) >= 0);
       const exactTag = /(^|[^\p{L}\p{N}_])#OPPOBacNinh(?![\p{L}\p{N}_])/iu.test([e.title,e.description].filter(Boolean).join(' '));
-      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: exactTag ? 1 : 0, observedAt, postedAt: new Date(e.timestamp * 1000).toISOString(), metricsComplete: complete, exactTag, synthetic: GIA });
+      const vor17 = /(^|[^\p{L}\p{N}_])#VOR17(?![\p{L}\p{N}_])/iu.test([e.title,e.description].filter(Boolean).join(' '));
+      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: exactTag ? 1 : 0, observedAt, postedAt: new Date(e.timestamp * 1000).toISOString(), metricsComplete: complete, exactTag, vor17, synthetic: GIA });
     }
     if (!GIA) await new Promise(z => setTimeout(z, 800));   // gian nhip de TikTok it chan
   }
