@@ -179,6 +179,25 @@ async function refreshFollower(h,row) {
   }
 }
 
+// January: only public tag matches, never captions or internal targets.
+// Keep a separate daily time series per clip, using the last observed VN sample.
+function janStats(e, previous, observedAt, h) {
+  const d = ngayVN(e.timestamp * 1000), today = ngayVN(Date.parse(observedAt));
+  if (GIA || d < '2027-01-01' || d > '2027-01-31' || today > '2027-01-31' || d > today) return {};
+  const old = previous?.h === h && !previous.synthetic ? previous.jan : null;
+  const text = String(e.description || e.title || '').normalize('NFC').trim();
+  const tags = text ? [...new Set(Array.from(text.matchAll(/#([\p{L}\p{M}\p{N}_]+)/gu), m => m[1].toLowerCase())
+    .filter(t => ['vnopporeno17','thietkemeo3d','reno17fisheye','vnoppocoloros17','vnoppoa7series'].includes(t)))] : null;
+  const urls = [e.webpage_url, e.url, e.original_url].map(x => String(x || '').split(/[?#]/)[0]);
+  const kind = urls.some(x => x.endsWith('/photo/' + e.id)) || e.images?.length ? 'photo'
+    : urls.some(x => x.endsWith('/video/' + e.id)) ? 'video' : null;
+  const seconds = Number(e.duration) > 0 && Number.isFinite(Number(e.duration)) ? Number(e.duration) : null;
+  const views = followerCount(e.view_count);
+  const days = { ...(old?.days || {}) };
+  if (views !== null) days[today.slice(8)] = views;
+  return {jan: {tags,kind,seconds,views,days}};
+}
+
 // ---- 3. Chay ----
 const ds = await layDanhSach();
 const tatCa = [...ds.keys()];
@@ -208,7 +227,7 @@ await Promise.all(Array.from({ length: CH.soLuongSongSong || 3 }, async () => {
       const complete = !GIA && [e.view_count,e.like_count,e.comment_count,e.repost_count].every(x => x !== null && x !== undefined && x !== '' && Number.isSafeInteger(Number(x)) && Number(x) >= 0);
       const exactTag = /(^|[^\p{L}\p{N}_])#OPPOBacNinh(?![\p{L}\p{N}_])/iu.test([e.title,e.description].filter(Boolean).join(' '));
       const vor17 = /(^|[^\p{L}\p{N}_])#VOR17(?![\p{L}\p{N}_])/iu.test([e.title,e.description].filter(Boolean).join(' '));
-      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: exactTag ? 1 : 0, observedAt, postedAt: new Date(e.timestamp * 1000).toISOString(), metricsComplete: complete, exactTag, vor17, synthetic: GIA });
+      video.set(String(e.id), { id: String(e.id), h, d: ngayVN(e.timestamp * 1000), n: +e.view_count || 0, l: +e.like_count || 0, c: +e.comment_count || 0, s: +e.repost_count || 0, t: exactTag ? 1 : 0, observedAt, postedAt: new Date(e.timestamp * 1000).toISOString(), metricsComplete: complete, exactTag, vor17, ...janStats(e, video.get(String(e.id)), observedAt, h), synthetic: GIA });
     }
     if (!GIA) await new Promise(z => setTimeout(z, 800));   // gian nhip de TikTok it chan
   }
