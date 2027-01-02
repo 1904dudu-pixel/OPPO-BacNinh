@@ -14,5 +14,11 @@
     "BG": "Bắc Giang",
     "LS": "Lạng Sơn",
     "HY": "Hưng Yên"
+  },
+  "kenhBoSung": {
+    "BN": ["nglinh20302", "t.kch.vit.nam"],
+    "BG": ["93_mia93", "chiem.nguyen05", "hoaijang23", "nguyenhavi1998", "seven20beer22", "thuyluu93", "tranganh234", "ttrang.ne.hi.hi"],
+    "LS": ["embehaydoii03", "hoi.cherry8", "maimai7268"],
+    "HY": ["cat2409999", "daotuyet19999", "michesmwp3j"]
   }
 }
