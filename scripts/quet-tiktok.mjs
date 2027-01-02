@@ -199,7 +199,19 @@ function janStats(e, previous, observedAt, h) {
 }
 
 // ---- 3. Chay ----
-const ds = await layDanhSach();
+// Các kênh bổ sung chỉ phục vụ quét, không ghi đè kênh đã đăng ký.
+function themKenhBoSung(ds, nhomKenh) {
+  for (const [nhom, kenh] of Object.entries(nhomKenh || {})) {
+    if (!/^(BN|BG|LS|HY)$/.test(nhom) || !Array.isArray(kenh)) throw new Error('Nhom kenh bo sung khong hop le');
+    for (const h of kenh) {
+      if (typeof h !== 'string' || !/^[a-z0-9_.]{1,24}$/.test(h)) throw new Error('Ten kenh bo sung khong hop le');
+      if (!ds.has(h)) ds.set(h, nhom);
+      else if (ds.get(h) !== nhom) console.warn('Khac nhom, giu nhom da dang ky:', h);
+    }
+  }
+  return ds;
+}
+const ds = themKenhBoSung(await layDanhSach(), CH.kenhBoSung);
 const tatCa = [...ds.keys()];
 const tkCu = CU.taiKhoan || {};
 // moi luot toi da toiDaMoiLuot tai khoan, uu tien tai khoan lau chua quet nhat -> nhieu tai khoan thi tu xoay vong
